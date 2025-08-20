@@ -1,0 +1,55 @@
+package com.example.nutritrack
+
+import android.os.Bundle
+import androidx.appcompat.app.AppCompatActivity
+import androidx.recyclerview.widget.LinearLayoutManager
+import com.google.firebase.auth.FirebaseAuth
+import android.widget.ImageButton
+import com.google.firebase.database.*
+
+class HistorialActivity : AppCompatActivity() {
+
+    private lateinit var adapter: EntradaAdapter
+    private val listaEntradas = mutableListOf<Entrada>()
+
+    private lateinit var btnAtras: ImageButton
+
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_historial)
+
+        btnAtras = findViewById(R.id.btnAtras)
+        btnAtras.setOnClickListener {
+            finish()
+        }
+        
+        val recycler = findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.recyclerHistorial)
+        recycler.layoutManager = LinearLayoutManager(this)
+        adapter = EntradaAdapter(listaEntradas)
+        recycler.adapter = adapter
+
+        cargarEntradas()
+    }
+
+    private fun cargarEntradas() {
+        val userId = FirebaseAuth.getInstance().currentUser?.uid ?: return
+        val database = FirebaseDatabase.getInstance().getReference("users/$userId/entradas")
+
+        database.addValueEventListener(object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                listaEntradas.clear()
+                for (entradaSnapshot in snapshot.children) {
+                    val entrada = entradaSnapshot.getValue(Entrada::class.java)
+                    if (entrada != null) {
+                        listaEntradas.add(entrada)
+                    }
+                }
+                listaEntradas.sortByDescending { it.fecha }
+                adapter.notifyDataSetChanged()
+            }
+
+            override fun onCancelled(error: DatabaseError) {}
+        })
+    }
+}
