@@ -13,8 +13,6 @@ import androidx.appcompat.app.AppCompatActivity
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.FirebaseDatabase
 import java.util.Calendar
-import com.example.nutritrack.Entrada
-
 
 class NuevaEntradaActivity : AppCompatActivity() {
 
@@ -24,11 +22,16 @@ class NuevaEntradaActivity : AppCompatActivity() {
     private lateinit var inputNote: EditText
     private lateinit var btnGuardarEntrada: Button
     private lateinit var btnAtras: ImageButton
+    private lateinit var tvTitulo: TextView
 
     private lateinit var auth: FirebaseAuth
     private val database = FirebaseDatabase.getInstance().reference
 
-    private var alturaUsuario: Double = 0.0 // para guardar la estatura del usuario
+    private var alturaUsuario: Double = 0.0
+
+    // Variables para modo edición
+    private var modoEdicion = false
+    private var entradaId = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,8 +44,12 @@ class NuevaEntradaActivity : AppCompatActivity() {
         inputNote = findViewById(R.id.inputNote)
         btnGuardarEntrada = findViewById(R.id.btnGuardarEntrada)
         btnAtras = findViewById(R.id.btnAtras)
+        tvTitulo = findViewById(R.id.tvTituloNuevaEntrada)
 
         auth = FirebaseAuth.getInstance()
+
+        // Verificar si es modo edición
+        verificarModoEdicion()
 
         // Cargar estatura del usuario desde Firebase
         val userId = auth.currentUser?.uid
@@ -76,10 +83,34 @@ class NuevaEntradaActivity : AppCompatActivity() {
         inputDate.setOnClickListener { mostrarDatePicker() }
 
         // Botón guardar
-        btnGuardarEntrada.setOnClickListener { guardarEntrada() }
+        btnGuardarEntrada.setOnClickListener {
+            if (modoEdicion) {
+                actualizarEntrada()
+            } else {
+                guardarEntrada()
+            }
+        }
 
         // Botón atrás
         btnAtras.setOnClickListener { finish() }
+    }
+
+    private fun verificarModoEdicion() {
+        val extras = intent.extras
+        if (extras != null && extras.getBoolean("modo_edicion", false)) {
+            modoEdicion = true
+            entradaId = extras.getString("entrada_id", "")
+
+            // Cambiar título y texto del botón
+            tvTitulo.text = "Editar entrada"
+            btnGuardarEntrada.text = "Actualizar"
+
+            // Cargar los datos existentes
+            inputDate.setText(extras.getString("entrada_fecha", ""))
+            inputWeight.setText(extras.getString("entrada_peso", ""))
+            inputImc.setText(extras.getString("entrada_imc", ""))
+            inputNote.setText(extras.getString("entrada_notas", ""))
+        }
     }
 
     private fun mostrarDatePicker() {
@@ -110,14 +141,16 @@ class NuevaEntradaActivity : AppCompatActivity() {
             return
         }
 
-        val entrada = Entrada(fecha, peso, imc, notas)
+        val entrada = Entrada("", fecha, peso, imc, notas)
         val userId = auth.currentUser?.uid
 
         if (userId != null) {
-            val entradaId = database.child("users").child(userId).child("entradas").push().key
+            val entradaRef = database.child("users").child(userId).child("entradas").push()
+            val entradaId = entradaRef.key
+
             if (entradaId != null) {
-                database.child("users").child(userId).child("entradas").child(entradaId)
-                    .setValue(entrada)
+                entrada.id = entradaId
+                entradaRef.setValue(entrada)
                     .addOnSuccessListener {
                         Toast.makeText(this, "Entrada guardada", Toast.LENGTH_SHORT).show()
                         finish()
@@ -128,6 +161,35 @@ class NuevaEntradaActivity : AppCompatActivity() {
             }
         } else {
             Toast.makeText(this, "Usuario no autenticado", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun actualizarEntrada() {
+        val fecha = inputDate.text.toString().trim()
+        val peso = inputWeight.text.toString().trim()
+        val imc = inputImc.text.toString().trim()
+        val notas = inputNote.text.toString().trim()
+
+        if (fecha.isEmpty() || peso.isEmpty() || imc.isEmpty()) {
+            Toast.makeText(this, "Por favor completa todos los campos", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val entrada = Entrada(entradaId, fecha, peso, imc, notas)
+        val userId = auth.currentUser?.uid
+
+        if (userId != null && entradaId.isNotEmpty()) {
+            database.child("users").child(userId).child("entradas").child(entradaId)
+                .setValue(entrada)
+                .addOnSuccessListener {
+                    Toast.makeText(this, "Entrada actualizada", Toast.LENGTH_SHORT).show()
+                    finish()
+                }
+                .addOnFailureListener {
+                    Toast.makeText(this, "Error al actualizar", Toast.LENGTH_SHORT).show()
+                }
+        } else {
+            Toast.makeText(this, "Error: No se puede actualizar la entrada", Toast.LENGTH_SHORT).show()
         }
     }
 }

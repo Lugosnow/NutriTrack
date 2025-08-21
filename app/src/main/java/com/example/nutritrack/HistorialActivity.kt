@@ -11,9 +11,7 @@ class HistorialActivity : AppCompatActivity() {
 
     private lateinit var adapter: EntradaAdapter
     private val listaEntradas = mutableListOf<Entrada>()
-
     private lateinit var btnAtras: ImageButton
-
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -23,12 +21,20 @@ class HistorialActivity : AppCompatActivity() {
         btnAtras.setOnClickListener {
             finish()
         }
-        
+
         val recycler = findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.recyclerHistorial)
         recycler.layoutManager = LinearLayoutManager(this)
-        adapter = EntradaAdapter(listaEntradas)
+
+        // Pasar el contexto al adapter
+        adapter = EntradaAdapter(listaEntradas, this)
         recycler.adapter = adapter
 
+        cargarEntradas()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Recargar las entradas cuando se regrese de la actividad de edición
         cargarEntradas()
     }
 
@@ -39,17 +45,24 @@ class HistorialActivity : AppCompatActivity() {
         database.addValueEventListener(object : ValueEventListener {
             override fun onDataChange(snapshot: DataSnapshot) {
                 listaEntradas.clear()
+
                 for (entradaSnapshot in snapshot.children) {
                     val entrada = entradaSnapshot.getValue(Entrada::class.java)
                     if (entrada != null) {
+                        // Asignar el ID de Firebase a la entrada
+                        entrada.id = entradaSnapshot.key ?: ""
                         listaEntradas.add(entrada)
                     }
                 }
+
+                // Ordenar por fecha (más reciente primero)
                 listaEntradas.sortByDescending { it.fecha }
                 adapter.notifyDataSetChanged()
             }
 
-            override fun onCancelled(error: DatabaseError) {}
+            override fun onCancelled(error: DatabaseError) {
+                // Manejar error si es necesario
+            }
         })
     }
 }
